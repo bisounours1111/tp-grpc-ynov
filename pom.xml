@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Agrégateur de confort : construit les 4 projets dans l'ordre (shop-proto d'abord).
+     Chaque projet reste autonome et se construit aussi seul depuis son dossier. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.ynov.shop</groupId>
+    <artifactId>tp-grpc-shop</artifactId>
+    <version>1.1.0</version>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>shop-proto</module>
+        <module>catalog-service</module>
+        <module>inventory-service</module>
+        <module>order-service</module>
+    </modules>
+</project>
