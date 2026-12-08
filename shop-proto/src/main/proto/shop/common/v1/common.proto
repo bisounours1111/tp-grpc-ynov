@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package shop.common.v1;
+
+option java_multiple_files = true;
+option java_package = "com.ynov.shop.common.v1";
+option java_outer_classname = "CommonProto";
+
+// Montant monétaire exprimé en centimes (entier) : aucun flottant.
+// Exemple : 32,90 EUR -> { amount_cents: 3290, currency: "EUR" }
+message Money {
+  int64 amount_cents = 1;
+  // Code devise ISO 4217 (ex : "EUR").
+  string currency = 2;
+}
+
+// Ligne générique (référence + quantité), utilisée par plusieurs services.
+message ItemLine {
+  string sku = 1;
+  int32 quantity = 2;
+}

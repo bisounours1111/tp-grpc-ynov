@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package shop.order.v1;
+
+import "google/protobuf/timestamp.proto";
+import "shop/common/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "com.ynov.shop.order.v1";
+option java_outer_classname = "OrderProto";
+
+service OrderService {
+  // Unary : vérifie le catalogue, réserve le stock, calcule les montants.
+  rpc CreateOrder(CreateOrderRequest) returns (Order);
+  // Unary : NOT_FOUND si inconnue.
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  // Bidirectional streaming : un résultat par commande reçue, une erreur n'interrompt pas le flux.
+  rpc CreateOrders(stream CreateOrderRequest) returns (stream CreateOrderResult);
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_CONFIRMED = 1;
+}
+
+message CreateOrderRequest {
+  string customer_id = 1;
+  repeated shop.common.v1.ItemLine lines = 2;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+}
+
+message OrderLine {
+  string sku = 1;
+  string product_name = 2;
+  int32 quantity = 3;
+  shop.common.v1.Money unit_price = 4;
+  shop.common.v1.Money line_total = 5;
+  string reservation_id = 6;
+}
+
+message Order {
+  string order_id = 1;
+  string customer_id = 2;
+  repeated OrderLine lines = 3;
+  shop.common.v1.Money total = 4;
+  OrderStatus status = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+// Erreur portée dans le flux (le flux lui-même n'est pas interrompu).
+message OrderError {
+  // Nom du code de statut gRPC (ex : "NOT_FOUND").
+  string code = 1;
+  string message = 2;
+  // Service à l'origine de l'erreur (order-service, catalog-service, inventory-service).
+  string source = 3;
+}
+
+message CreateOrderResult {
+  // Position (0-based) de la commande dans le flux d'entrée.
+  int32 index = 1;
+  oneof result {
+    Order order = 2;
+    OrderError error = 3;
+  }
+}
