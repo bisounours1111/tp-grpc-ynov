@@ -163,6 +163,24 @@ class OrderServiceIT {
     }
 
     @Test
+    void reservationWhoseResponseTimesOutIsStillCancelled() {
+        // Inventory réserve puis répond après la deadline (500 ms) : la commande échoue et rien ne doit rester réservé.
+        this.inventory.reserveDelay = Duration.ofSeconds(1);
+        StatusRuntimeException ex = assertStatus(
+                () -> this.stub.createOrder(request("ivan", line("BOOK-001", 2), line("ELEC-001", 1))),
+                Status.Code.DEADLINE_EXCEEDED);
+        assertThat(ex.getTrailers().get(SOURCE)).isEqualTo("inventory-service");
+        assertThat(this.inventory.stock).containsEntry("BOOK-001", 10).containsEntry("ELEC-001", 5);
+    }
+
+    @Test
+    void reservationKeysAreDerivedFromTheOrderId() {
+        Order order = this.stub.createOrder(request("judy", line("BOOK-001", 1), line("ELEC-001", 1)));
+        assertThat(order.getLinesList()).extracting(OrderLine::getReservationId)
+            .containsExactly(order.getOrderId() + ":1", order.getOrderId() + ":2");
+    }
+
+    @Test
     void batchProducesOneResultPerOrderInOrderAndErrorsDoNotStopTheStream() throws Exception {
         List<CreateOrderResult> results = batch(request("h", line("BOOK-001", 1)), request("h"),
                 request("h", line("ELEC-001", 2)));

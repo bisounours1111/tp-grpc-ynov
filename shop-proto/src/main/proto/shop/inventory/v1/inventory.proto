@@ -13,7 +13,8 @@ service InventoryService {
   rpc GetStock(GetStockRequest) returns (StockLevel);
   // Unary : FAILED_PRECONDITION si stock insuffisant, INVALID_ARGUMENT si demande incohérente.
   rpc Reserve(ReserveRequest) returns (ReserveResponse);
-  // Unary : annule une réservation (compensation) et restitue le stock.
+  // Unary : annule une réservation (compensation) et restitue le stock. Idempotent : une clé inconnue
+  // renvoie released=false et la clé est marquée annulée (une réservation tardive avec cette clé sera refusée).
   rpc ReleaseReservation(ReleaseReservationRequest) returns (ReleaseReservationResponse);
   // Client streaming : série de lignes, récapitulatif à la fin.
   rpc Restock(stream shop.common.v1.ItemLine) returns (RestockSummary);
@@ -31,6 +32,10 @@ message StockLevel {
 message ReserveRequest {
   string sku = 1;
   int32 quantity = 2;
+  // Clé d'idempotence choisie par l'appelant (optionnelle : générée par le serveur si vide).
+  // Rejouer la même clé ne réserve pas deux fois ; une clé déjà annulée est refusée (ABORTED).
+  // Permet d'annuler une réservation dont la réponse n'est jamais arrivée (timeout).
+  string reservation_id = 3;
 }
 
 message ReserveResponse {
@@ -46,7 +51,10 @@ message ReleaseReservationRequest {
 
 message ReleaseReservationResponse {
   string reservation_id = 1;
+  // Niveau de stock après restitution (renseigné si released = true).
   StockLevel stock = 2;
+  // true si une réservation existait et a été annulée, false si rien n'était réservé sous cette clé.
+  bool released = 3;
 }
 
 message RestockSummary {

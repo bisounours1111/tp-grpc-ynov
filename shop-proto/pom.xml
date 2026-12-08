@@ -6,7 +6,7 @@
 
     <groupId>com.ynov.shop</groupId>
     <artifactId>shop-proto</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>jar</packaging>
     <name>shop-proto</name>
     <description>Contrats Protobuf / gRPC partagés de la boutique (catalog, inventory, order)</description>

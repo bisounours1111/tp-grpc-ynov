@@ -4,7 +4,7 @@ package com.ynov.shop.inventory.service;
 public class InventoryException extends RuntimeException {
 
     public enum Reason {
-        INVALID_REQUEST, INSUFFICIENT_STOCK, RESERVATION_NOT_FOUND
+        INVALID_REQUEST, INSUFFICIENT_STOCK, RESERVATION_CANCELLED
     }
 
     private final Reason reason;

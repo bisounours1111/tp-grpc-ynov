@@ -23,9 +23,14 @@ public class InventoryClient {
         this.properties = properties;
     }
 
-    public ReserveResponse reserve(String sku, int quantity) {
+    /** Réserve sous une clé choisie par l'appelant : en cas de timeout, on peut quand même l'annuler. */
+    public ReserveResponse reserve(String reservationId, String sku, int quantity) {
         try {
-            return withDeadline().reserve(ReserveRequest.newBuilder().setSku(sku).setQuantity(quantity).build());
+            return withDeadline().reserve(ReserveRequest.newBuilder()
+                .setReservationId(reservationId)
+                .setSku(sku)
+                .setQuantity(quantity)
+                .build());
         }
         catch (StatusRuntimeException ex) {
             throw new RemoteServiceException(SOURCE, ex.getStatus());

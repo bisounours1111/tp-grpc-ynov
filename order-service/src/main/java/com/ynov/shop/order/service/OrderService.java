@@ -30,8 +30,10 @@ import org.springframework.stereotype.Service;
  * <li>validation de la demande ;</li>
  * <li>vérification de <b>toutes</b> les lignes auprès du catalogue (aucune réservation tant qu'une ligne est
  * inconnue) ;</li>
- * <li>réservation ligne à ligne ; au premier échec, les réservations déjà faites sont annulées (compensation) :
- * une commande partiellement servable ne réserve donc rien.</li>
+ * <li>réservation ligne à ligne, chacune sous une clé générée ici ({@code <orderId>:<n° de ligne>}) ; au premier
+ * échec, toutes les clés tentées sont annulées (compensation), <b>y compris celle de la ligne en échec</b> : si
+ * l'échec est un timeout, inventory a pu réserver sans que la réponse arrive. L'annulation est idempotente côté
+ * inventory, et une réservation qui arriverait après son annulation est refusée.</li>
  * </ol>
  */
 @Service
@@ -61,19 +63,24 @@ public class OrderService {
             products.add(this.catalog.getProduct(line.getSku().trim()));
         }
 
+        String orderId = UUID.randomUUID().toString();
+        List<String> attemptedKeys = new ArrayList<>();
         List<ReserveResponse> reservations = new ArrayList<>();
         try {
-            for (ItemLine line : request.getLinesList()) {
-                reservations.add(this.inventory.reserve(line.getSku().trim(), line.getQuantity()));
+            for (int i = 0; i < request.getLinesCount(); i++) {
+                ItemLine line = request.getLines(i);
+                String key = orderId + ":" + (i + 1);
+                attemptedKeys.add(key); // ajoutée AVANT l'appel : annulable même sans réponse
+                reservations.add(this.inventory.reserve(key, line.getSku().trim(), line.getQuantity()));
             }
         }
         catch (RuntimeException ex) {
-            rollback(reservations);
+            rollback(attemptedKeys);
             throw ex;
         }
 
         Order.Builder order = Order.newBuilder()
-            .setOrderId(UUID.randomUUID().toString())
+            .setOrderId(orderId)
             .setCustomerId(request.getCustomerId().trim())
             .setStatus(OrderStatus.ORDER_STATUS_CONFIRMED)
             .setCreatedAt(now());
@@ -108,14 +115,14 @@ public class OrderService {
         return order;
     }
 
-    private void rollback(List<ReserveResponse> reservations) {
-        for (ReserveResponse reservation : reservations) {
+    private void rollback(List<String> reservationKeys) {
+        for (String key : reservationKeys) {
             try {
-                this.inventory.release(reservation.getReservationId());
+                this.inventory.release(key);
             }
             catch (RemoteServiceException ex) {
-                log.error("Échec de l'annulation de la réservation {} ({}) : {}", reservation.getReservationId(),
-                        reservation.getSku(), ex.getMessage());
+                // Limite connue : sans file de reprise, cette réservation reste à annuler manuellement.
+                log.error("Échec de l'annulation de la réservation {} : {}", key, ex.getMessage());
             }
         }
     }

@@ -15,6 +15,7 @@ import com.ynov.shop.inventory.v1.InventoryServiceGrpc;
 import com.ynov.shop.inventory.v1.InventoryServiceGrpc.InventoryServiceBlockingStub;
 import com.ynov.shop.inventory.v1.InventoryServiceGrpc.InventoryServiceStub;
 import com.ynov.shop.inventory.v1.ReleaseReservationRequest;
+import com.ynov.shop.inventory.v1.ReleaseReservationResponse;
 import com.ynov.shop.inventory.v1.ReserveRequest;
 import com.ynov.shop.inventory.v1.ReserveResponse;
 import com.ynov.shop.inventory.v1.RestockSummary;
@@ -89,15 +90,38 @@ class InventoryServiceIT {
     }
 
     @Test
-    void releaseRestoresStock() {
+    void releaseRestoresStockAndIsIdempotent() {
         ReserveResponse reservation = reserve("ELEC-001", 3);
         assertThat(stock("ELEC-001")).isEqualTo(2);
-        this.stub.releaseReservation(
-                ReleaseReservationRequest.newBuilder().setReservationId(reservation.getReservationId()).build());
+        ReleaseReservationResponse first = release(reservation.getReservationId());
+        assertThat(first.getReleased()).isTrue();
+        assertThat(first.getStock().getQuantity()).isEqualTo(5);
+        assertThat(release(reservation.getReservationId()).getReleased()).isFalse();
         assertThat(stock("ELEC-001")).isEqualTo(5);
-        assertStatus(() -> this.stub.releaseReservation(
-                ReleaseReservationRequest.newBuilder().setReservationId(reservation.getReservationId()).build()),
-                Status.Code.NOT_FOUND);
+    }
+
+    @Test
+    void reserveWithSameKeyIsIdempotent() {
+        ReserveResponse first = reserve("order-1:1", "BOOK-001", 2);
+        ReserveResponse replay = reserve("order-1:1", "BOOK-001", 2);
+        assertThat(first.getReservationId()).isEqualTo("order-1:1");
+        assertThat(replay).isEqualTo(first);
+        assertThat(stock("BOOK-001")).isEqualTo(8);
+    }
+
+    @Test
+    void reserveWithSameKeyButDifferentContentIsInvalidArgument() {
+        reserve("order-2:1", "BOOK-001", 2);
+        assertStatus(() -> reserve("order-2:1", "BOOK-001", 3), Status.Code.INVALID_ARGUMENT);
+        assertThat(stock("BOOK-001")).isEqualTo(8);
+    }
+
+    @Test
+    void reservationArrivingAfterItsCancellationIsRejected() {
+        // Cas du timeout : l'appelant annule une clé dont la réservation n'est pas (encore) arrivée.
+        assertThat(release("order-3:1").getReleased()).isFalse();
+        assertStatus(() -> reserve("order-3:1", "BOOK-001", 1), Status.Code.ABORTED);
+        assertThat(stock("BOOK-001")).isEqualTo(10);
     }
 
     @Test
@@ -187,6 +211,15 @@ class InventoryServiceIT {
 
     private ReserveResponse reserve(String sku, int quantity) {
         return this.stub.reserve(ReserveRequest.newBuilder().setSku(sku).setQuantity(quantity).build());
+    }
+
+    private ReserveResponse reserve(String key, String sku, int quantity) {
+        return this.stub.reserve(
+                ReserveRequest.newBuilder().setReservationId(key).setSku(sku).setQuantity(quantity).build());
+    }
+
+    private ReleaseReservationResponse release(String key) {
+        return this.stub.releaseReservation(ReleaseReservationRequest.newBuilder().setReservationId(key).build());
     }
 
     private int stock(String sku) {

@@ -8,6 +8,7 @@ import com.ynov.shop.common.v1.ItemLine;
 import com.ynov.shop.inventory.service.InventoryException;
 import com.ynov.shop.inventory.service.StockStore;
 import com.ynov.shop.inventory.service.StockStore.Line;
+import com.ynov.shop.inventory.service.StockStore.Release;
 import com.ynov.shop.inventory.service.StockStore.Reservation;
 import com.ynov.shop.inventory.v1.GetStockRequest;
 import com.ynov.shop.inventory.v1.InventoryServiceGrpc;
@@ -46,7 +47,8 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
     @Override
     public void reserve(ReserveRequest request, StreamObserver<ReserveResponse> responseObserver) {
         try {
-            Reservation reservation = this.store.reserve(request.getSku().trim(), request.getQuantity());
+            Reservation reservation = this.store.reserve(request.getReservationId(), request.getSku().trim(),
+                    request.getQuantity());
             responseObserver.onNext(ReserveResponse.newBuilder()
                 .setReservationId(reservation.id())
                 .setSku(reservation.sku())
@@ -64,11 +66,14 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
     public void releaseReservation(ReleaseReservationRequest request,
             StreamObserver<ReleaseReservationResponse> responseObserver) {
         try {
-            int level = this.store.release(request.getReservationId());
-            responseObserver.onNext(ReleaseReservationResponse.newBuilder()
+            Release release = this.store.release(request.getReservationId());
+            ReleaseReservationResponse.Builder response = ReleaseReservationResponse.newBuilder()
                 .setReservationId(request.getReservationId())
-                .setStock(StockLevel.newBuilder().setQuantity(level))
-                .build());
+                .setReleased(release.released());
+            if (release.released()) {
+                response.setStock(stockLevel(release.sku(), release.level()));
+            }
+            responseObserver.onNext(response.build());
             responseObserver.onCompleted();
         }
         catch (InventoryException ex) {
@@ -120,7 +125,7 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
         Status status = switch (ex.getReason()) {
             case INVALID_REQUEST -> Status.INVALID_ARGUMENT;
             case INSUFFICIENT_STOCK -> Status.FAILED_PRECONDITION;
-            case RESERVATION_NOT_FOUND -> Status.NOT_FOUND;
+            case RESERVATION_CANCELLED -> Status.ABORTED;
         };
         return status.withDescription(ex.getMessage()).asRuntimeException();
     }
