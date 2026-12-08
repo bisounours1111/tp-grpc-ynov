@@ -48,6 +48,9 @@ final class OrderErrors {
         if (ex instanceof InvalidOrderException) {
             return Status.INVALID_ARGUMENT.withDescription(ex.getMessage());
         }
+        if (ex instanceof ArithmeticException) {
+            return Status.INVALID_ARGUMENT.withDescription("Montant de la commande trop élevé");
+        }
         if (ex instanceof OrderNotFoundException) {
             return Status.NOT_FOUND.withDescription(ex.getMessage());
         }

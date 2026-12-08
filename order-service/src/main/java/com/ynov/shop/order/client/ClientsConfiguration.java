@@ -8,17 +8,20 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.grpc.client.GrpcChannelFactory;
 
-/** Stubs vers les services distants, à partir des canaux nommés "catalog" et "inventory". */
+/** Appels vers les services distants, à partir des canaux nommés "catalog" et "inventory". */
 @Configuration(proxyBeanMethods = false)
 public class ClientsConfiguration {
 
     @Bean
-    CatalogServiceBlockingStub catalogStub(GrpcChannelFactory channels) {
-        return CatalogServiceGrpc.newBlockingStub(channels.createChannel("catalog"));
+    RemoteCaller<CatalogServiceBlockingStub> catalogCaller(GrpcChannelFactory channels, ClientsProperties properties) {
+        return new RemoteCaller<>(CatalogClient.SOURCE, channels.createChannel("catalog"),
+                CatalogServiceGrpc::newBlockingStub, properties.timeout());
     }
 
     @Bean
-    InventoryServiceBlockingStub inventoryStub(GrpcChannelFactory channels) {
-        return InventoryServiceGrpc.newBlockingStub(channels.createChannel("inventory"));
+    RemoteCaller<InventoryServiceBlockingStub> inventoryCaller(GrpcChannelFactory channels,
+            ClientsProperties properties) {
+        return new RemoteCaller<>(InventoryClient.SOURCE, channels.createChannel("inventory"),
+                InventoryServiceGrpc::newBlockingStub, properties.timeout());
     }
 }

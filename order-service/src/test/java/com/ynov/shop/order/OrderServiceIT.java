@@ -139,7 +139,12 @@ class OrderServiceIT {
     void orderWithoutLinesIsInvalidArgument() {
         assertStatus(() -> this.stub.createOrder(request("erin")), Status.Code.INVALID_ARGUMENT);
         assertStatus(() -> this.stub.createOrder(request("erin", line("BOOK-001", 0))), Status.Code.INVALID_ARGUMENT);
-        assertStatus(() -> this.stub.createOrder(request("", line("BOOK-001", 1))), Status.Code.INVALID_ARGUMENT);
+    }
+
+    @Test
+    void customerIsOptional() {
+        Order order = this.stub.createOrder(request("", line("BOOK-001", 1)));
+        assertThat(order.getOrderId()).isNotBlank();
     }
 
     @Test
@@ -148,6 +153,14 @@ class OrderServiceIT {
         StatusRuntimeException ex = assertStatus(() -> this.stub.createOrder(request("frank", line("BOOK-001", 1))),
                 Status.Code.UNAVAILABLE);
         assertThat(ex.getTrailers().get(SOURCE)).isEqualTo("catalog-service");
+    }
+
+    @Test
+    void transientUnavailabilityIsRetriedOnce() {
+        // Service qui vient de redémarrer : un UNAVAILABLE ponctuel ne doit pas faire échouer la commande.
+        this.catalog.failuresBeforeRecovery.set(1);
+        Order order = this.stub.createOrder(request("kim", line("BOOK-001", 1)));
+        assertThat(order.getOrderId()).isNotBlank();
     }
 
     @Test

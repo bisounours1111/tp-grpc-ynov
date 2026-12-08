@@ -2,6 +2,7 @@ package com.ynov.shop.order;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.ynov.shop.catalog.v1.CatalogServiceGrpc;
 import com.ynov.shop.catalog.v1.Category;
@@ -23,14 +24,18 @@ class FakeCatalog extends CatalogServiceGrpc.CatalogServiceImplBase {
 
     volatile Duration delay = Duration.ZERO;
 
+    /** Nombre d'appels qui échouent en UNAVAILABLE avant que le service ne réponde normalement. */
+    final AtomicInteger failuresBeforeRecovery = new AtomicInteger();
+
     void reset() {
         this.down = false;
+        this.failuresBeforeRecovery.set(0);
         this.delay = Duration.ZERO;
     }
 
     @Override
     public void getProduct(GetProductRequest request, StreamObserver<Product> responseObserver) {
-        if (this.down) {
+        if (this.down || this.failuresBeforeRecovery.getAndUpdate((n) -> Math.max(0, n - 1)) > 0) {
             responseObserver.onError(Status.UNAVAILABLE.withDescription("catalogue arrêté").asRuntimeException());
             return;
         }

@@ -34,12 +34,8 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
 
     @Override
     public void getStock(GetStockRequest request, StreamObserver<StockLevel> responseObserver) {
+        // Référence inconnue (ou vide) : 0, comme le demande l'énoncé.
         String sku = request.getSku().trim();
-        if (sku.isEmpty()) {
-            responseObserver.onError(
-                    Status.INVALID_ARGUMENT.withDescription("La référence (sku) est obligatoire").asRuntimeException());
-            return;
-        }
         responseObserver.onNext(stockLevel(sku, this.store.quantity(sku)));
         responseObserver.onCompleted();
     }

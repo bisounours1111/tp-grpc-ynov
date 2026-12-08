@@ -64,6 +64,7 @@ class InventoryServiceIT {
     @Test
     void getStockUnknownSkuIsZero() {
         assertThat(stock("UNKNOWN-999")).isZero();
+        assertThat(stock("")).isZero();
     }
 
     @Test
@@ -174,6 +175,22 @@ class InventoryServiceIT {
             .isThrownBy(() -> restock(line("ELEC-002", 5), line("ELEC-002", -1)))
             .satisfies((ex) -> assertThat(ex.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
         assertThat(stock("ELEC-002")).isZero();
+    }
+
+    @Test
+    void restockBeyondInt32CapacityIsRejectedAndNothingApplied() {
+        assertStatus(() -> {
+            try {
+                restock(line("BOOK-001", Integer.MAX_VALUE));
+            }
+            catch (StatusRuntimeException ex) {
+                throw ex;
+            }
+            catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+        }, Status.Code.INVALID_ARGUMENT);
+        assertThat(stock("BOOK-001")).isEqualTo(10);
     }
 
     private RestockSummary restock(ItemLine... lines) throws Exception {

@@ -128,9 +128,6 @@ public class OrderService {
     }
 
     private static void validate(CreateOrderRequest request) {
-        if (request.getCustomerId().isBlank()) {
-            throw new InvalidOrderException("Le client (customer_id) est obligatoire");
-        }
         if (request.getLinesCount() == 0) {
             throw new InvalidOrderException("La commande doit contenir au moins une ligne");
         }

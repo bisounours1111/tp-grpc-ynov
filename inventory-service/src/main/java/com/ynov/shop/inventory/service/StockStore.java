@@ -113,6 +113,21 @@ public class StockStore {
     /** Applique un réapprovisionnement complet ; renvoie le niveau final par référence (ordre d'apparition). */
     public Map<String, Integer> restock(List<Line> lines) {
         lines.forEach((line) -> validate(line.sku(), line.quantity()));
+        // Refus des volumes qui dépasseraient la capacité d'un int32 (sinon débordement => stock négatif).
+        Map<String, Long> projected = new LinkedHashMap<>();
+        long totalUnits = 0;
+        for (Line line : lines) {
+            totalUnits += line.quantity();
+            projected.merge(line.sku(), (long) line.quantity(), Long::sum);
+        }
+        if (totalUnits > Integer.MAX_VALUE) {
+            throw new InventoryException(Reason.INVALID_REQUEST, "Volume total du réapprovisionnement trop élevé");
+        }
+        projected.forEach((sku, added) -> {
+            if (quantity(sku) + added > Integer.MAX_VALUE) {
+                throw new InventoryException(Reason.INVALID_REQUEST, "Stock maximal dépassé pour " + sku);
+            }
+        });
         Map<String, Integer> finalLevels = new LinkedHashMap<>();
         for (Line line : lines) {
             finalLevels.put(line.sku(), this.stock.merge(line.sku(), line.quantity(), Integer::sum));
